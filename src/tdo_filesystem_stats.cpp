@@ -78,7 +78,8 @@ public:
   void
   collect(TDO::DevStream &stream_)
   {
-    TDO::FSWalker walker(stream_,*this);
+    // Identification metrics use on-disc directory sizes, not ROMTag payload sizes.
+    TDO::FSWalker walker(stream_,*this,false);
 
     walker.walk();
   }

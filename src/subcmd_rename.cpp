@@ -64,14 +64,16 @@ namespace l
     TDO::DiscIdentifier identifier;
 
     identifier.identify(ios_);
+    const auto &matches = identifier.verified_matches.empty() ?
+      identifier.full_matches : identifier.verified_matches;
 
-    if(identifier.full_matches.empty())
+    if(matches.empty())
       throw Error("no match found");
 
-    if((identifier.full_matches.size() == 1) || (take_first_ == true))
+    if((matches.size() == 1) || (take_first_ == true))
       {
         Error err = l::rename(filepath_,
-                              identifier.full_matches[0],
+                              matches[0],
                               identifier.disc_image_ext);
         if(err)
           throw err;
@@ -79,7 +81,7 @@ namespace l
       }
 
     fmt::print("{}: skipping due to multiple matches - ",filepath_);
-    for(auto match : identifier.full_matches)
+    for(auto match : matches)
       fmt::print("{}",match->name);
     fmt::print("\n");
   }

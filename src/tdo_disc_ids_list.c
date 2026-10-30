@@ -46,6 +46,53 @@ TDOID_LIST[] =
    {"Mad Dog II - The Lost Gold (USA) (arcade)","CD-ROM",0x124c4b90,274944,0x3f125bea,196,325730151},
    {"Shootout at Old Tucson (USA) (arcade)","CD-ROM",0x31bc5129,61440,0x2506a96d,167,55623150},
 
+    // Verified DAT labels and complete metrics; provenance is in tdo_disc_references.cpp.
+    {
+      "Adventures Of Captain J, The (USA) (Unl)",
+      "CD_ROM",
+      0x80010000,
+      74368,
+      0x00000002,
+      332,
+      151715500
+    },
+    {
+      "Mad Dog II - The Lost Gold (USA) (Arcade CD-ROM)",
+      "CD-ROM",
+      0x124C4B90,
+      274944,
+      0x3F125BEA,
+      288,
+      486927365
+    },
+    {
+      "Orbatak (USA) (Arcade CD-ROM)",
+      "CD-ROM",
+      0x165425BD,
+      58880,
+      0x0CA7A8CC,
+      305,
+      101225111
+    },
+    {
+      "Shootout at Old Tucson (USA) (RE3) (Arcade CD-ROM)",
+      "CD-ROM",
+      0x31BC5129,
+      61440,
+      0x2506A96D,
+      2417,
+      83867198
+    },
+    {
+      "Wolfenstein 3D (USA) (Beta) (1995-09-07)",
+      "CD-ROM",
+      0x36DED3CD,
+      56320,
+      0x3B1363CD,
+      219,
+      87580986
+    },
+
    {"BattleSport (USA) (beta 1995-05-11)","CD-ROM",0x2cd80fab,153600,0x19b921d0,471,123017663},
    {"Blade Force (USA) (beta B2.3 1995-07-14)","CD-ROM",0x0fe5325b,87040,0x302d9fb0,197,127336162},
    {"Blade Force (USA) (beta B2.8 1995-08-08)","CD-ROM",0x158960de,92160,0x1c88f895,209,151548568},
@@ -513,7 +560,15 @@ TDOID_LIST[] =
    {"Stellar 7 - Draxon's Revenge (Japan)","CD-ROM",0x33334588,153600,0x34E8AB94,224,264184852},
    {"Stellar 7 - Draxon's Revenge (USA)","CD-ROM",0x1CB7640F,148480,0x31CB70CE,230,259035034},
     {"Step Aerobics (USA)","CD-ROM",0x20E944D9,286720,0x1D0D4C17,165,551046554},
-    {"Storage Manager - Memory Kanri (Japan)","CD-ROM",0x12CA2BE4,1536,0x33C4471C,199,1265701},
+    {
+      "Storage Manager - Memory Kanri (Japan)",
+      "CD-ROM",
+      0x12CA2BE4,
+      1536,
+      0x33C4471C,
+      199,
+      1593381
+    },
    {"Strahl (Japan)","CD-ROM",0x373AC22B,275968,0x257A414B,603,535761213},
    {"Strahl (USA)","CD-ROM",0x087289AC,322560,0x1653DE65,629,626694731},
    {"Striker - World Cup Special (Europe)","CD-ROM",0x23E71C78,204800,0x3A11BCB9,931,289305025},

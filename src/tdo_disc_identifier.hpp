@@ -21,9 +21,11 @@
 #include "error.hpp"
 #include "tdo_disc_ids.hpp"
 #include "tdo_disc_label.hpp"
+#include "tdo_disc_references.hpp"
 #include "tdo_filesystem_stats.hpp"
 
 #include <iostream>
+#include <optional>
 
 namespace TDO
 {
@@ -37,8 +39,13 @@ namespace TDO
 
   public:
     std::string disc_image_ext;
-    TDO::DiscLabel label;
+    TDO::DiscLabel label{};
     TDO::FilesystemStats fsstats;
+    TDO::DiscDigest romtag_md5{};
+    std::optional<std::uint64_t> normalized_data_size;
+    std::optional<TDO::DiscDigest> content_md5;
+    bool reference_metadata_match = false;
+    TDO::IDVec verified_matches;
     TDO::IDVec full_matches;
     TDO::IDVec partial_matches;
   };

@@ -67,6 +67,11 @@ OBJS += $(VENDORED_C:vendored/%.c=$(BUILDDIR)/vendored/%.c.o)
 OBJS += $(SRCS_CXX:src/%.cpp=$(BUILDDIR)/%.cpp.o)
 DEPS  = $(OBJS:.o=.d)
 
+IDENTIFY_TEST_OBJS := $(addprefix $(BUILDDIR)/,tdo_dev_stream.cpp.o \
+	tdo_disc_fingerprints.cpp.o tdo_disc_identifier.cpp.o tdo_disc_ids.cpp.o \
+	tdo_disc_ids.c.o tdo_filesystem_stats.cpp.o tdo_fs_walker.cpp.o \
+	vendored/md5/md5.c.o)
+
 
 .PHONY: help
 help:
@@ -81,6 +86,7 @@ help:
 	@echo "  strip     Strip debug symbols from binary"
 	@echo "  zig-venv  Use Zig from PATH or install Zig in .venv"
 	@echo "  release   Cross-compile release binaries with Zig"
+	@echo "  install-release  Build releases and install Linux/Windows tools into the sourced 3do-devkit"
 	@echo "  help      Show this help message"
 	@echo ""
 	@echo "Variables:"
@@ -118,6 +124,13 @@ $(BUILDDIR)/vendored/%.c.o: vendored/%.c
 $(BUILDDIR)/%.cpp.o: src/%.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -c $< -o $@
 
+.PHONY: check-identify
+check-identify: $(BUILDDIR)/identify-test
+	$(BUILDDIR)/identify-test
+
+$(BUILDDIR)/identify-test: tests/identify.cpp $(IDENTIFY_TEST_OBJS)
+	$(CXX) $(CXXFLAGS) -Isrc -o $@ $^ $(LDFLAGS)
+
 clean:
 	rm -rfv build/
 
@@ -132,6 +145,15 @@ BINDIR ?= $(PREFIX)/bin/tools/linux
 
 install: $(OUTPUT)
 	install -Dm755 $(OUTPUT) $(DESTDIR)$(BINDIR)/$(EXE)
+
+install-release:
+	@test -n "$(TDO_DEVKIT_PATH)" || { \
+		echo "3do-devkit environment not sourced; source /path/to/3do-devkit/activate-env first." >&2; \
+		exit 1; \
+	}
+	$(MAKE) release
+	install -Dm755 "build/$(FILENAME)_x86_64-linux-musl" "$(DESTDIR)$(TDO_DEVKIT_PATH)/bin/tools/linux/$(FILENAME)"
+	install -Dm755 "build/$(FILENAME)_x86_64-windows-gnu.exe" "$(DESTDIR)$(TDO_DEVKIT_PATH)/bin/tools/win/$(FILENAME).exe"
 
 zig-venv:
 ifneq ($(SYSTEM_ZIG),)
@@ -172,6 +194,6 @@ release:
 		TARGET="aarch64-macos" \
 		OPT="-Oz -ffunction-sections -fdata-sections"
 
-.PHONY: all clean distclean release zig-venv strip install
+.PHONY: all clean distclean release zig-venv strip install install-release
 
 -include $(DEPS)

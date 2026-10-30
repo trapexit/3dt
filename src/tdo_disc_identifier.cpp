@@ -20,6 +20,7 @@
 
 #include "tdo_dev_stream.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstring>
 #include <string>
@@ -54,27 +55,28 @@ get_ext_based_on_type(const TDO::DevStream &stream_)
 }
 
 static
-void
-find_matches(const TDO::DiscLabel       &label_,
-             const TDO::FilesystemStats &fsstats_,
-             TDO::IDVec                 &full_matches_,
-             TDO::IDVec                 &partial_matches_)
+bool
+metadata_equal(const TDO::ID &a_,
+               const TDO::ID &b_)
 {
-  TDO::ID id;
-  std::string volume_id;
+  return ((std::strcmp(a_.volume_id,b_.volume_id) == 0) &&
+          (a_.volume_unique_id == b_.volume_unique_id) &&
+          (a_.volume_block_count == b_.volume_block_count) &&
+          (a_.root_unique_id == b_.root_unique_id) &&
+          (a_.file_count == b_.file_count) &&
+          (a_.total_data_size == b_.total_data_size));
+}
 
-  volume_id = label_string(label_.volume_identifier);
-
-  id.name               = NULL;
-  id.volume_id          = volume_id.c_str();
-  id.volume_unique_id   = label_.volume_unique_identifier;
-  id.volume_block_count = label_.volume_block_count;
-  id.root_unique_id     = label_.root_unique_identifier;
-  id.file_count         = fsstats_.file_count;
-  id.total_data_size    = fsstats_.total_data_size;
-
-  TDO::disc_ids_find_full_matches(id,full_matches_);
-  TDO::disc_ids_find_partial_matches(id,full_matches_,partial_matches_);
+static
+bool
+has_title(const TDO::IDVec &matches_,
+          const TDO::ID   *id_)
+{
+  return std::any_of(matches_.begin(),matches_.end(),
+                     [id_](const TDO::ID *match_)
+                     {
+                       return (std::strcmp(match_->name,id_->name) == 0);
+                     });
 }
 
 TDO::DiscIdentifier::DiscIdentifier()
@@ -84,15 +86,76 @@ TDO::DiscIdentifier::DiscIdentifier()
 void
 TDO::DiscIdentifier::identify(std::iostream &ios_)
 {
+  // identify() is reusable; an error must not expose a previous disc's evidence.
+  disc_image_ext.clear();
+  label = {};
+  fsstats = TDO::FilesystemStats();
+  romtag_md5 = {};
+  normalized_data_size.reset();
+  content_md5.reset();
+  reference_metadata_match = false;
+  verified_matches.clear();
+  full_matches.clear();
+  partial_matches.clear();
+
   TDO::DevStream stream(ios_);
-
   stream.setup();
-
   stream.data_byte_seek(0);
   stream.read(label);
-
   fsstats.collect(stream);
-
-  ::find_matches(label,fsstats,full_matches,partial_matches);
+  romtag_md5 = TDO::disc_romtag_digest(stream.romtags());
   disc_image_ext = ::get_ext_based_on_type(stream);
+
+  const auto volume_id = ::label_string(label.volume_identifier);
+  const TDO::ID id = {
+    nullptr,volume_id.c_str(),label.volume_unique_identifier,
+    label.volume_block_count,label.root_unique_identifier,
+    fsstats.file_count,fsstats.total_data_size
+  };
+  TDO::disc_ids_find_full_matches(id,full_matches);
+  TDO::disc_ids_find_partial_matches(id,full_matches,partial_matches);
+
+  const auto *reference_end = TDO::disc_references + TDO::disc_references_count;
+  const bool has_reference = std::any_of(TDO::disc_references,reference_end,
+                                        [&id](const TDO::DiscReference &reference_)
+                                        {
+                                          return ::metadata_equal(id,reference_.id);
+                                        });
+  if(!has_reference)
+    return;
+
+  normalized_data_size = TDO::disc_normalized_size(stream);
+  if(!normalized_data_size)
+    return;
+
+  reference_metadata_match = true;
+  // A qualified metadata tuple cannot retain legacy certainty when stronger
+  // evidence disagrees (including a different tag digest or physical size).
+  for(const auto *match : full_matches)
+    if(!::has_title(partial_matches,match))
+      partial_matches.push_back(match);
+  full_matches.clear();
+
+  const auto fingerprint_parameters_match =
+    [this,&id](const TDO::DiscReference &reference_)
+    {
+      return (::metadata_equal(id,reference_.id) &&
+              (reference_.data_size == *normalized_data_size) &&
+              (reference_.romtag_md5 == romtag_md5));
+    };
+  if(!std::any_of(TDO::disc_references,reference_end,fingerprint_parameters_match))
+    return;
+
+  content_md5 = TDO::disc_content_digest(stream,*normalized_data_size);
+  for(const auto *reference = TDO::disc_references; reference != reference_end; reference++)
+    if(fingerprint_parameters_match(*reference) &&
+       (reference->data_md5 == *content_md5) &&
+       !::has_title(verified_matches,&reference->id))
+      verified_matches.push_back(&reference->id);
+  partial_matches.erase(std::remove_if(partial_matches.begin(),partial_matches.end(),
+                                       [this](const TDO::ID *match_)
+                                       {
+                                         return ::has_title(verified_matches,match_);
+                                       }),
+                        partial_matches.end());
 }

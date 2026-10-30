@@ -44,7 +44,13 @@ print_romtags_csv_header(void)
       << "Flags"
       << "TypeSpecific"
       << "Offset"
-      << "Size";
+      << "Size"
+      << "Reserved1"
+      << "Reserved2"
+      << "Reserved3[0]"
+      << "Reserved3[1]"
+      << "Reserved3[2]"
+      << "Reserved3[3]";
   fmt::print("{}\n",csv.toString());
 }
 
@@ -69,7 +75,13 @@ romtags_csv(const std::filesystem::path &filepath_,
           << fmt::format("{:x}",tag.flags)
           << fmt::format("{}",tag.type_specific)
           << fmt::format("{}",tag.offset)
-          << fmt::format("{}",tag.size);
+          << fmt::format("{}",tag.size)
+          << fmt::format("{:#04x}",tag.reserved1)
+          << fmt::format("{:#04x}",tag.reserved2)
+          << fmt::format("{:#010x}",tag.reserved3[0])
+          << fmt::format("{:#010x}",tag.reserved3[1])
+          << fmt::format("{:#010x}",tag.reserved3[2])
+          << fmt::format("{:#010x}",tag.reserved3[3]);
     }
 
   fmt::print("{}\n",csv.toString());
@@ -93,7 +105,13 @@ romtags_human(const std::filesystem::path &filepath_,
                   "    Revision:    {}\n"
                   "    Flags:       {:#x}\n"
                   "    TypeSpec:    {}\n"
-                  "    Size:        {}\n",
+                  "    Size:        {}\n"
+                  "    Reserved1:   {:#04x}\n"
+                  "    Reserved2:   {:#04x}\n"
+                  "    Reserved3[0]: {:#010x}\n"
+                  "    Reserved3[1]: {:#010x}\n"
+                  "    Reserved3[2]: {:#010x}\n"
+                  "    Reserved3[3]: {:#010x}\n",
                   tag.offset,
                   tag.sub_systype,
                   tag.type,
@@ -102,7 +120,13 @@ romtags_human(const std::filesystem::path &filepath_,
                   tag.revision,
                   tag.flags,
                   tag.type_specific,
-                 tag.size);
+                  tag.size,
+                  tag.reserved1,
+                  tag.reserved2,
+                  tag.reserved3[0],
+                  tag.reserved3[1],
+                  tag.reserved3[2],
+                  tag.reserved3[3]);
     }
 }
 

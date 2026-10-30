@@ -25,6 +25,7 @@ Local builds require GNU Make and a C++17-compatible C/C++ toolchain:
 make
 make NDEBUG=1
 make SANITIZE=1
+make check-identify
 make clean
 ```
 
@@ -48,6 +49,24 @@ make release
 
 Override `PYTHON`, `ZIG_VENV`, or `ZIG` on the Make command line to use a
 different Python interpreter, virtual-environment directory, or Zig executable.
+
+### Install release tools into 3do-devkit
+
+```bash
+source /path/to/3do-devkit/activate-env
+make zig-venv
+make install-release
+```
+
+`install-release` requires `TDO_DEVKIT_PATH` from the sourced environment.
+It runs the full `make release` build, then replaces the devkit's tools with:
+
+* x86-64 Linux: `$TDO_DEVKIT_PATH/bin/tools/linux/3dt`
+* x86-64 Windows: `$TDO_DEVKIT_PATH/bin/tools/win/3dt.exe`
+
+The AArch64 Linux and macOS binaries remain in `build/`; the devkit uses the
+Linux and Windows tool directories above. `DESTDIR` can stage the installation
+without changing the active devkit, for example `make install-release DESTDIR=/tmp/stage`.
 
 ### GitHub releases
 
@@ -193,25 +212,68 @@ $ 3dt info ./PO\'ed.iso
 
 ### identify
 
-The 3dt internal database includes a number of fields and metrics
-found on a 3DO image. The "unique" identifiers are not necessarily
-unique and as such the file count and total data size were used to
-help in uniquly identifying images. If you come across an unknown
-image (which isn't just random homebrew) please file a
-[ticket](https://github.com/trapexit/3dt/issues) with the details from
-`info` command.
-Use `--format=human` or `--format=csv` to change output.
+The internal catalog matches volume identifiers, block count, file count, and
+total data size. These metrics are not unique enough to establish every title
+or revision. Output distinguishes:
+
+* `verified_matches`: metadata, varying ROMTag fields, normalized image size,
+  and content MD5 match a checksum-proven reference.
+* `metadata_matches`: legacy catalog metrics match, but content is not verified.
+* `partial_matches`: tentative candidates whose catalog metrics or fingerprints
+  disagree. Do not treat these as identified titles.
+
+Both `identify` and `info` calculate `total_data_size` from original on-disc
+directory-record byte counts, without substituting ROMTag payload sizes.
+Extraction still uses ROMTag-adjusted payload sizes.
+
+Content fingerprints cover every 2048-byte sector payload, including trailing
+and padding sectors, rather than just `volume_block_count`. Raw Mode 1 BIN
+headers and EDC/ECC footers are excluded, so equivalent BIN and ISO images
+identify identically. Content is streamed only for matching reference metadata,
+ROMTag digest, and physical size; images without reference coverage retain the
+legacy metadata-only path. A qualified reference mismatch cannot fall back to
+a legacy full match.
+
+Saved ROMTag fingerprints include only fields that varied across the 511
+readable images: `type`, `version`, `revision`, `type_specific`, `offset`,
+`size`, and `reserved3[0]`. Serialization is four bytes followed by three
+big-endian 32-bit words, in on-disc tag order. Invariant `sub_systype`, `flags`,
+`reserved1`, `reserved2`, and `reserved3[1..3]` are omitted. Full content hashes
+still detect changes to those omitted wire bytes. The low-level `romtags`
+diagnostic output remains complete; invariant label fields are not stored in
+identification reference records either.
+
+The 66 compiled references in `src/tdo_disc_references.cpp` were admitted by
+reconstructing standard Mode 1 raw tracks and matching their size and published
+MD5 against the [Redump 3DO DAT](http://redump.org/datfile/3do/), snapshot
+`2026-06-09 14-48-47`. The source records the DAT SHA-256 and each published raw
+checksum. Labels come from checksum-matched catalog records, never filenames.
+Images that do not reproduce a published checksum remain unverified.
+MD5 is used for nonadversarial catalog recognition, not authenticity or security;
+use `verify` for 3DO signature verification.
+
+Use `--format=human` or `--format=csv`. CSV preserves the original eight columns
+(path, volume ID, block count, root ID, file count, total size, match status,
+title) and appends `verification`, `romtag_md5`, and `content_md5`.
+Verified rows retain the legacy `full` status and have `verification=verified`;
+other rows use `metadata_only` or `fingerprint_mismatch`. The content digest is
+empty when no content hashing was needed.
+
+For an unknown image, file a [ticket](https://github.com/trapexit/3dt/issues)
+with the `identify`, `info`, and `romtags` output.
 
 ```
-$ 3dt identify ./PO\'ed.iso
-./PO'ed (USA, Europe).bin:
- - volume_unique_identifier: 0x198EEB79
- - volume_block_count: 204800
- - root_unique_identifier: 0x1F2377CF
- - file_count: 398
- - total_data_size: 80414372
- - matches:
-   - PO'ed (USA, Europe)
+$ 3dt identify "./Storage Manager - Memory Kanri (Japan).iso"
+./Storage Manager - Memory Kanri (Japan).iso:
+ - volume_unique_identifier: 0x12CA2BE4
+ - volume_block_count: 1536
+ - root_unique_identifier: 0x33C4471C
+ - file_count: 199
+ - total_data_size: 1593381
+ - romtag_md5: 0fc728a5eab3e94b96879a1b059362a9
+ - content_md5: 703a03de69e96933def7249e69ec2ce4
+ - verified_matches:
+   - Storage Manager - Memory Kanri (Japan)
 ```
 
 
@@ -260,9 +322,11 @@ $ 3dt unpack ./PO\'ed.iso
 
 ### rename
 
-If a match is found for the image it will rename the file based on the name in the internal database.
-Multiple inputs are supported. Use `--take-first` when an image has multiple
-matches and the first match should be used automatically.
+Renames an image to the catalog title. Verified content matches take precedence
+over legacy metadata-only matches. Images whose qualified reference fingerprints
+disagree are not renamed, even with `--take-first`.
+Multiple inputs are supported. Multiple candidates are skipped unless
+`--take-first` explicitly selects the first candidate.
 
 ```
 $ 3dt rename ./POed.iso
@@ -278,23 +342,17 @@ The output path is optional. Use `--force` to overwrite an existing output file.
 ```
 $ 3dt to-iso ./PO\'ed\ \(USA\,\ Europe\).bin
 ./PO'ed (USA, Europe).iso: sector 205249 of 205249 written
-
-$ 3dt identify PO\'ed\ \(USA\,\ Europe\).iso
-PO'ed (USA, Europe).iso:
- - volume_unique_identifier: 0x198EEB79
- - volume_block_count: 204800
- - root_unique_identifier: 0x1F2377CF
- - file_count: 398
- - total_data_size: 80414372
- - matches:
-   - PO'ed (USA, Europe)
 ```
 
 
 ### romtags
 
-Print rom tags
+Print complete ROMTags, including version/revision, offsets, sizes, and
+`reserved1`, `reserved2`, and all four `reserved3` words. Reserved values are
+reported without interpreting them as timestamps or other mastering metadata.
 Use `--format=human` or `--format=csv` to change output.
+
+Example excerpt:
 
 ```
 $ 3dt romtags Wolfenstein\ 3D\ \(USA\).iso
@@ -304,41 +362,16 @@ Wolfenstein 3D (USA).iso:
     Type:        0x0d (NEWKNEWNEWGNUBOOT)
     Version:     2
     Revision:    5
-    Flags:       0
+    Flags:       0x0
     TypeSpec:    0
     Size:        6448
-  - Offset:      5
-    SubSysType:  0x0f
-    Type:        0x07 (OS)
-    Version:     24
-    Revision:    225
-    Flags:       0
-    TypeSpec:    0
-    Size:        115520
-  - Offset:      69
-    SubSysType:  0x0f
-    Type:        0x10 (MISCCODE)
-    Version:     0
-    Revision:    0
-    Flags:       0
-    TypeSpec:    0
-    Size:        2908
-  - Offset:      42713
-    SubSysType:  0x0f
-    Type:        0x02 (BLOCKS_ALWAYS)
-    Version:     0
-    Revision:    0
-    Flags:       0
-    TypeSpec:    0
-    Size:        47
-  - Offset:      42766
-    SubSysType:  0x0f
-    Type:        0x05 (SIGNATURE_BLOCK)
-    Version:     0
-    Revision:    0
-    Flags:       0
-    TypeSpec:    15
-    Size:        57344
+    Reserved1:   0x00
+    Reserved2:   0x00
+    Reserved3[0]: 0x00000000
+    Reserved3[1]: 0x00000000
+    Reserved3[2]: 0x00000000
+    Reserved3[3]: 0x00000000
+...
 ```
 
 
