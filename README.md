@@ -390,8 +390,10 @@ and signatures needed for retail compatibility within the recorded
 allocations. Pass `--unsigned` only when an unsigned image is explicitly
 required.
 For newly allocated layouts, `System/Kernel/boot_code`, `os_code`, and
-`misc_code` are placed in that order immediately after the ROM-tag block,
-before OperaFS directories and ordinary payloads.
+`misc_code` are placed in their retail slots (blocks 2-5, 6-69, and from 70)
+after the ROM-tag block, before OperaFS directories and ordinary payloads.
+The XPort ODE depends on these slots: it substitutes its own `boot_code` and a
+larger `os_code` that fills the 64-block `os_code` slot.
 OperaFS performs ASCII case-insensitive filename lookup, so each directory
 must have unique child names under that comparison. `pack` rejects collisions
 such as `LaunchMe` with `launchme`, including file-versus-directory conflicts.

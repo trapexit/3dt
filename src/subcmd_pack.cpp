@@ -57,6 +57,14 @@ namespace
   using EntryKind = TDO::DiscManifestEntryKind;
 
   static constexpr u32 FIRST_FILE_BLOCK = 2;
+  // Retail discs reserve fixed slots for DIPIR's payloads: boot_code in
+  // blocks 2-5, os_code in blocks 6-69, misc_code from block 70. The XPort
+  // ODE replaces boot_code and os_code with its own patched copies, served
+  // from each ROMTag's start block until fully read. Its os_code replacement
+  // fills the 64-block retail slot, so anything DIPIR reads before os_code
+  // (misc_code) must start past that slot.
+  static constexpr u32 RETAIL_OS_CODE_BLOCK = 6;
+  static constexpr u32 RETAIL_MISC_CODE_BLOCK = 70;
   static constexpr const char *DEFAULT_LAYOUT_FILENAME = "layout.json";
 
   struct LayoutRecord
@@ -1847,16 +1855,31 @@ namespace
   }
 
   static
+  void
+  allocate_bootstrap_slot(Entry &root_,
+                          u32    allocation_order_,
+                          u32    slot_end_,
+                          u32   &next_block_)
+  {
+    u32 start_block;
+
+    start_block = next_block_;
+    allocate_file_blocks(root_,TDO::OperaPath(),allocation_order_,next_block_);
+    if(next_block_ != start_block)
+      next_block_ = std::max(next_block_,slot_end_);
+  }
+
+  static
   u32
   allocate_blocks(Entry &root_)
   {
     u32 next_block;
 
     next_block = FIRST_FILE_BLOCK;
-    // ROMTags occupy block 1. Place DIPIR's three payloads immediately after
-    // them, in retail order, before directories and ordinary file data.
-    allocate_file_blocks(root_,TDO::OperaPath(),1,next_block);
-    allocate_file_blocks(root_,TDO::OperaPath(),2,next_block);
+    // ROMTags occupy block 1. Place DIPIR's three payloads in their retail
+    // slots, before directories and ordinary file data.
+    allocate_bootstrap_slot(root_,1,RETAIL_OS_CODE_BLOCK,next_block);
+    allocate_bootstrap_slot(root_,2,RETAIL_MISC_CODE_BLOCK,next_block);
     allocate_file_blocks(root_,TDO::OperaPath(),3,next_block);
     allocate_directory_blocks(root_,next_block);
     allocate_file_blocks(root_,TDO::OperaPath(),0,next_block);
