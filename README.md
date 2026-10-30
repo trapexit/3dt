@@ -100,7 +100,7 @@ URL identifies the GitHub repository (default: `origin`).
 ### --help
 
 ```
-3dt: 3DO Disc Tool (v1.6.0)
+3dt: 3DO Disc Tool (v1.7.0)
 
 
 Usage: 3dt [OPTIONS] SUBCOMMANDS
