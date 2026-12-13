@@ -78,6 +78,10 @@ public:
     bool        dry_run = false;
     bool        mark = true;
     bool        sign = true;
+    // Sign with the American Laser Games arcade BIOS key set instead of the
+    // retail 3DO/APP keys. The arcade BIOS checks system components and the
+    // boot code against its own key pair.
+    bool        arcade = false;
     bool        unsigned_image = false;
     bool        root_unique_identifier_set = false;
     bool        volume_unique_identifier_set = false;
@@ -98,6 +102,7 @@ public:
     bool        billstuff_romtag = false;
     bool        mark = true;
     bool        sign = true;
+    bool        arcade = false;
     bool        unsigned_image = false;
     bool        verbose = false;
   };
@@ -120,6 +125,10 @@ public:
     PathVec     filepaths;
     std::string format;
   };
+  struct KeysProbe
+  {
+    PathVec filepaths;
+  };
 
   struct Verify
   {
@@ -128,6 +137,9 @@ public:
     bool        quiet = false;
     bool        verbose = false;
     bool        internal = false;
+    // Verify disc-label/ROMTag/boot signatures against the arcade BIOS key
+    // set instead of the retail keys.
+    bool        arcade = false;
   };
 
   struct Sign
@@ -138,6 +150,7 @@ public:
     bool     billstuff_romtag = false;
     bool     force = false;
     bool     mark = true;
+    bool        arcade = false;
     bool     verbose = false;
   };
 
@@ -173,6 +186,7 @@ public:
   Rename   rename      = {};
   ToISO    to_iso      = {};
   ROMTags  romtags     = {};
+  KeysProbe keysprobe = {};
   Verify   verify      = {};
   Sign     sign        = {};
   SignFile signfile    = {};

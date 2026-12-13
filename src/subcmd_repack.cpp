@@ -85,6 +85,7 @@ namespace
     pack_opts.billstuff_romtag = opts_.billstuff_romtag;
     pack_opts.mark = opts_.mark;
     pack_opts.sign = opts_.sign;
+    pack_opts.arcade = opts_.arcade;
     pack_opts.source_romtags = source_romtags;
     pack_opts.verbose = opts_.verbose;
 

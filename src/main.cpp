@@ -233,6 +233,8 @@ _generate_pack_argparser(CLI::App      &app_,
   subcmd->add_flag("--billstuff-romtag",
                    options_.billstuff_romtag)
     ->description("generate an RSA_BILLSTUFF ROMTag");
+  subcmd->add_flag("--arcade",options_.arcade)
+    ->description("sign with the American Laser Games arcade BIOS keys instead of the retail 3DO/APP keys");
   subcmd->add_option("--mark",options_.mark)
     ->description("write a 3dt marker into the output image")
     ->type_name("BOOL")
@@ -273,6 +275,8 @@ _generate_repack_argparser(CLI::App        &app_,
   subcmd->add_flag("--billstuff-romtag",
                    options_.billstuff_romtag)
     ->description("generate an RSA_BILLSTUFF ROMTag");
+  subcmd->add_flag("--arcade",options_.arcade)
+    ->description("sign with the American Laser Games arcade BIOS keys instead of the retail 3DO/APP keys");
   subcmd->add_option("--mark",options_.mark)
     ->description("write a 3dt marker into the output image")
     ->type_name("BOOL")
@@ -365,6 +369,26 @@ _generate_romtags_argparser(CLI::App         &app_,
 
 static
 void
+_generate_keysprobe_argparser(CLI::App             &app_,
+                              Options::KeysProbe   &opts_)
+{
+  CLI::App *subcmd;
+
+  subcmd = app_.add_subcommand("keys-probe","diagnose which RSA key signs each disc component");
+  subcmd->add_option("filepaths",opts_.filepaths)
+    ->description("path to disc images")
+    ->type_name("PATH")
+    ->check(CLI::ExistingFile)
+    ->required();
+
+  subcmd->callback([&opts_]()
+  {
+    Subcmd::keys_probe(opts_);
+  });
+}
+
+static
+void
 _generate_verify_argparser(CLI::App        &app_,
                            Options::Verify &opts_)
 {
@@ -386,6 +410,8 @@ _generate_verify_argparser(CLI::App        &app_,
     ->description("print only per-image verification status");
   subcmd->add_flag("-v,--verbose",opts_.verbose)
     ->description("print detailed verification output");
+  subcmd->add_flag("--arcade",opts_.arcade)
+    ->description("verify disc-label/ROMTag/boot signatures against the arcade BIOS keys");
 
   subcmd->callback([&opts_]()
   {
@@ -424,6 +450,8 @@ _generate_sign_argparser(CLI::App      &app_,
   subcmd->add_flag("--billstuff-romtag",
                    opts_.billstuff_romtag)
     ->description("generate an RSA_BILLSTUFF ROMTag");
+  subcmd->add_flag("--arcade",opts_.arcade)
+    ->description("sign with the American Laser Games arcade BIOS keys instead of the retail 3DO/APP keys");
   subcmd->add_flag("--force",opts_.force)
     ->description("skip signing preflight checks for unusual images");
   subcmd->add_option("--mark",opts_.mark)
@@ -467,7 +495,7 @@ _generate_signfile_argparser(CLI::App          &app_,
     ->take_last();
   subcmd->add_option("--key-name",opts_.key_name)
     ->default_val(TDO_KEY_APP)
-    ->check(CLI::IsMember({TDO_KEY_APP,TDO_KEY_3DO}));
+    ->check(CLI::IsMember({TDO_KEY_APP,TDO_KEY_3DO,TDO_KEY_ARCADE1,TDO_KEY_ARCADE2}));
 
   subcmd->callback([&opts_]()
   {
@@ -533,6 +561,7 @@ _generate_argparser(CLI::App &app_,
   _generate_rename_argparser(app_,options_.rename);
   _generate_to_iso_argparser(app_,options_.to_iso);
   _generate_romtags_argparser(app_,options_.romtags);
+  _generate_keysprobe_argparser(app_,options_.keysprobe);
   _generate_verify_argparser(app_,options_.verify);
   _generate_sign_argparser(app_,options_.sign);
   _generate_signfile_argparser(app_,options_.signfile);

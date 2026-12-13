@@ -7,6 +7,8 @@
 inline constexpr std::size_t RSA512_SIG_SIZE = 512 / 8;
 inline constexpr char TDO_KEY_3DO[] = "3do";
 inline constexpr char TDO_KEY_APP[] = "app";
+inline constexpr char TDO_KEY_ARCADE1[] = "arcade1";
+inline constexpr char TDO_KEY_ARCADE2[] = "arcade2";
 
 using rsa512_sig_t = unsigned char[RSA512_SIG_SIZE];
 

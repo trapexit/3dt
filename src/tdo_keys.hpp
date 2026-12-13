@@ -25,6 +25,10 @@ BIGD tdo_keys_m1_retail_3do_n();
 BIGD tdo_keys_m1_retail_3do_d();
 BIGD tdo_keys_m1_retail_app_n();
 BIGD tdo_keys_m1_retail_app_d();
+BIGD tdo_keys_m1_arcade_key1_n();
+BIGD tdo_keys_m1_arcade_key1_d();
+BIGD tdo_keys_m1_arcade_key2_n();
+BIGD tdo_keys_m1_arcade_key2_d();
 
 BIGD tdo_keys_m1_retail_message(md5_digest_t digest);
 

@@ -34,7 +34,8 @@ namespace TDO
                                       bool                         banner_romtag = true,
                                       bool                         billstuff_romtag = false,
                                       const TDO::ROMTagVec        &source_romtags = {},
-                                      bool                         verbose = true);
+                                      bool                         verbose = true,
+                                      bool                         arcade = false);
   void mark_disc_image(const std::filesystem::path &filepath,
                        const std::string           &action,
                        bool                         verbose = true);
@@ -44,5 +45,6 @@ namespace TDO
                         bool                         banner_romtag = true,
                         bool                         billstuff_romtag = false,
                         const TDO::ROMTagVec        &source_romtags = {},
-                        bool                         verbose = true);
+                        bool                         verbose = true,
+                        bool                         arcade = false);
 }

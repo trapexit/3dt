@@ -53,6 +53,7 @@ static constexpr int VERIFY_EXIT_UNSUPPORTED = 3;
 static constexpr int VERIFY_EXIT_INVALID = 4;
 
 static bool g_quiet = false;
+static bool g_arcade = false;
 
 enum class VerifyStatus
   {
@@ -502,7 +503,8 @@ _verify_disclabel_romtags_bootcode(TDO::DevStream &s_,
   std::vector<char> data;
   std::optional<TDO::ROMTag> romtag;
 
-  _vprint(" - Verifying DiscLabel + ROMTags + BootCode with APP Key\n");
+  _vprint(" - Verifying DiscLabel + ROMTags + BootCode with {} Key\n",
+          g_arcade ? "ARCADE1" : "APP");
 
   s_.read_data_bytes_from_block(data,
                                 s_.disc_label_block(),
@@ -548,7 +550,7 @@ _verify_disclabel_romtags_bootcode(TDO::DevStream &s_,
            data.size(),
            digest);
 
-  tdo_rsa_sign(TDO_KEY_APP,digest,computed_sig);
+  tdo_rsa_sign(g_arcade ? TDO_KEY_ARCADE1 : TDO_KEY_APP,digest,computed_sig);
   _vprint("   - computed sig: {}\n",computed_sig);
 
   const bool matched = (memcmp(original_sig,computed_sig,sizeof(rsa512_sig_t)) == 0);
@@ -626,7 +628,8 @@ _verify_boot_code_post_cheeze(TDO::DevStream    &s_,
   const u64 start_offset_in_blocks = TDO::safe_romtag_first_data_block(s_,rom_tag_,"boot_code");
   const u64 size_in_bytes = rom_tag_.size;
 
-  _vprint(" - Verifying NEWKNEWNEWGNUBOOT post-cheeze with 3DO Key:\n");
+  _vprint(" - Verifying NEWKNEWNEWGNUBOOT post-cheeze with {} Key:\n",
+          g_arcade ? "ARCADE2" : "3DO");
   if(size_in_bytes < (RSA512_SIG_SIZE * 2))
     {
       _vprint("   - error: boot_code is too small to contain both signatures\n");
@@ -652,7 +655,7 @@ _verify_boot_code_post_cheeze(TDO::DevStream    &s_,
   md5_calc(data.data(),
            data.size() - RSA512_SIG_SIZE,
            digest);
-  tdo_rsa_sign(TDO_KEY_3DO,
+  tdo_rsa_sign(g_arcade ? TDO_KEY_ARCADE2 : TDO_KEY_3DO,
                digest,
                computed_sig);
 
@@ -725,18 +728,20 @@ _verify_romtag_assets(TDO::DevStream &s_,
             case RSA_OS:
             case RSA_MISCCODE:
             case RSA_NEWKNEWNEWGNUBOOT:
-              _vprint(" - Verifying {} with 3DO Key:\n",
-                      rom_tag.type_str());
-              matched &= ::_verify_file(s_,offset_in_blocks,size_in_bytes,TDO_KEY_3DO,
+              _vprint(" - Verifying {} with {} Key:\n",
+                      rom_tag.type_str(),
+                      g_arcade ? "ARCADE2" : "3DO");
+              matched &= ::_verify_file(s_,offset_in_blocks,size_in_bytes,g_arcade ? TDO_KEY_ARCADE2 : TDO_KEY_3DO,
                                         saw_unsigned_,saw_invalid_);
               if(rom_tag.type == RSA_NEWKNEWNEWGNUBOOT)
                 matched &= ::_verify_boot_code_post_cheeze(s_,rom_tag,
                                                            saw_unsigned_,saw_invalid_);
               break;
             case RSA_APPSPLASH:
-              _vprint(" - Verifying {} with APP Key:\n",
-                      rom_tag.type_str());
-              matched &= ::_verify_file(s_,offset_in_blocks,size_in_bytes,TDO_KEY_APP,
+              _vprint(" - Verifying {} with {} Key:\n",
+                      rom_tag.type_str(),
+                      g_arcade ? "ARCADE1" : "APP");
+              matched &= ::_verify_file(s_,offset_in_blocks,size_in_bytes,g_arcade ? TDO_KEY_ARCADE1 : TDO_KEY_APP,
                                         saw_unsigned_,saw_invalid_);
               break;
             }
@@ -909,6 +914,7 @@ _verify(const Options::Verify &opts_)
   format = opts_.format.empty() ? "human" : opts_.format;
 
   g_quiet = (opts_.quiet || !opts_.verbose || (format != "human"));
+  g_arcade = opts_.arcade;
   failed = false;
   exit_code = 0;
   for(const auto &filepath : opts_.filepaths)

@@ -45,6 +45,9 @@ namespace
   // When false, the signing/packing helpers suppress their progress
   // output. Set by the public entry points from the caller's --verbose.
   static bool g_verbose = true;
+  // When true, sign with the American Laser Games arcade BIOS key set
+  // (arcade1/arcade2) instead of the retail 3DO/APP keys.
+  static bool g_arcade = false;
 
   template<typename... Args>
   static
@@ -535,7 +538,9 @@ namespace
                                            signature_length);
 
       flags = static_cast<unsigned char>(data[AIF_3DO_FLAGS_OFFSET]);
-      key = ((flags & AIF_3DO_USERAPP) != 0) ? TDO_KEY_APP : TDO_KEY_3DO;
+      key = ((flags & AIF_3DO_USERAPP) != 0) ?
+        (g_arcade ? TDO_KEY_ARCADE1 : TDO_KEY_APP) :
+        (g_arcade ? TDO_KEY_ARCADE2 : TDO_KEY_3DO);
 
       std::memcpy(signature,
                   data.data() + signature_offset,
@@ -558,6 +563,152 @@ namespace
         }
 
       warn(filepath_,fmt::format("has an invalid {}-key signature",key));
+    }
+  };
+
+  // Re-signs AIF executables that already carry a 64-byte signature slot,
+  // replacing the slot in place with a signature from the target key set.
+  // This is the retail<->arcade conversion for the per-file AIF signatures:
+  // the arcade BIOS verifies AIFs that carry a signature and skips unsigned
+  // ones, so conversion only ever overwrites an existing slot. It never
+  // appends, grows a file, or changes the directory record's allocation.
+  class ResignAIFSignatures final : public SigningFSCallbacks
+  {
+  private:
+    static
+    u64
+    checked_avatar_byte_offset(const std::filesystem::path &filepath_,
+                               TDO::DevStream              &stream_,
+                               const u32                    avatar_,
+                               const u64                    byte_count_)
+    {
+      const s64 image_size_s64 = stream_.size_in_bytes();
+      const u64 byte_offset = static_cast<u64>(avatar_) * TDO::BLOCK_SIZE;
+
+      if(image_size_s64 < 0)
+        throw Error("invalid negative image size while re-signing AIF files");
+
+      const u64 image_size = static_cast<u64>(image_size_s64);
+      if((byte_offset > image_size) ||
+         (byte_count_ > (image_size - byte_offset)))
+        throw Error(fmt::format("AIF avatar range out of image: {}",
+                                filepath_.string()));
+
+      return byte_offset;
+    }
+
+  public:
+    void
+    operator()(const std::filesystem::path &filepath_,
+               const TDO::DirectoryRecord  &record_,
+               const u32                    record_pos_,
+               TDO::DevStream              &stream_)
+    {
+      md5_digest_t digest;
+      rsa512_sig_t sig;
+      std::vector<char> data;
+      const char *key;
+      u32 flags;
+      u32 instruction;
+      u32 signature_offset;
+      u32 signature_length;
+      u64 header_size;
+
+      (void)record_pos_;
+
+      const std::string lc_filepath =
+        nonstd::string::as_lowercase(filepath_.generic_string());
+      if((lc_filepath == "system/kernel/os_code") ||
+         (lc_filepath == "system/kernel/misc_code") ||
+         (lc_filepath == "system/kernel/boot_code"))
+        return;
+
+      if(record_.is_directory() ||
+         record_.avatar_list.empty() ||
+         (record_.byte_count < 0x40))
+        return;
+
+      header_size = std::min<u64>(record_.byte_count,AIF_3DO_HEADER_SIZE);
+      checked_avatar_byte_offset(filepath_,
+                                 stream_,
+                                 record_.avatar_list[0],
+                                 header_size);
+      stream_.read_data_bytes_from_block(data,
+                                         record_.avatar_list[0],
+                                         header_size);
+
+      if(read_u32_be(data,0x10) != AIF_EXIT_INSTRUCTION)
+        return;
+      instruction = read_u32_be(data,0x00);
+      if((instruction != ARM_NOP) && !arm_bl_target(instruction,0x00))
+        return;
+      instruction = read_u32_be(data,0x04);
+      if((instruction != ARM_NOP) && !arm_bl_target(instruction,0x04))
+        return;
+      instruction = read_u32_be(data,0x08);
+      if((instruction != ARM_NOP) && !arm_bl_target(instruction,0x08))
+        return;
+      if(!arm_bl_target(read_u32_be(data,0x0c),0x0c))
+        return;
+
+      if(data.size() < AIF_3DO_HEADER_SIZE)
+        return;
+      if((read_u32_be(data,AIF_HEADER_WORKSPACE_OFFSET) &
+          AIF_3DO_HEADER_WORKSPACE_FLAG) == 0)
+        return;
+
+      signature_offset = read_u32_be(data,AIF_3DO_SIGNATURE_OFFSET_OFFSET);
+      signature_length = read_u32_be(data,AIF_3DO_SIGNATURE_LENGTH_OFFSET);
+
+      // Overwrite-only: only re-sign AIFs that already carry a complete
+      // 64-byte signature slot. An unsigned AIF (or one with unsupported
+      // signature metadata) is left exactly as-is; the arcade BIOS skips
+      // unsigned AIFs, so nothing needs to be appended.
+      if((signature_length != RSA512_SIG_SIZE) ||
+         (signature_offset < AIF_3DO_HEADER_SIZE) ||
+         (signature_offset > record_.byte_count) ||
+         (signature_length > (record_.byte_count - signature_offset)))
+        return;
+
+      data.clear();
+      checked_avatar_byte_offset(filepath_,
+                                 stream_,
+                                 record_.avatar_list[0],
+                                 static_cast<u64>(signature_offset) +
+                                   signature_length);
+      stream_.read_data_bytes_from_block(data,
+                                         record_.avatar_list[0],
+                                         static_cast<u64>(signature_offset) +
+                                           signature_length);
+
+      flags = static_cast<unsigned char>(data[AIF_3DO_FLAGS_OFFSET]);
+      key = ((flags & AIF_3DO_USERAPP) != 0) ?
+        (g_arcade ? TDO_KEY_ARCADE1 : TDO_KEY_APP) :
+        (g_arcade ? TDO_KEY_ARCADE2 : TDO_KEY_3DO);
+
+      // Portfolio/modbin hash the AIF with the signature-length field zeroed
+      // over bytes [0..signature_offset). Reproduce that exact header state
+      // before hashing, then restore it after writing the new signature.
+      std::fill(data.begin() + AIF_3DO_SIGNATURE_LENGTH_OFFSET,
+                data.begin() + AIF_3DO_SIGNATURE_LENGTH_OFFSET + sizeof(u32),
+                0);
+      md5_calc(data.data(),signature_offset,digest);
+      tdo_rsa_sign(key,digest,sig);
+
+      // Write the new signature into the existing slot. The signature-length
+      // field on disc already reads 64 and is not part of this write, and the
+      // signature offset is unchanged, so the file size and directory record
+      // allocation are untouched. (The header copy above was zeroed only for
+      // hashing and is never written back.)
+
+      stream_.data_byte_seek((static_cast<u64>(record_.avatar_list[0]) *
+                              TDO::BLOCK_SIZE) +
+                             signature_offset);
+      stream_.write((const char*)sig,sizeof(sig));
+
+      _vprint("  - Re-signed AIF {} with {} key\n",
+              filepath_.generic_string(),
+              key);
     }
   };
 
@@ -1286,7 +1437,7 @@ namespace
   void
   sign_appsplash(TDO::FileStream &stream_)
   {
-    sign_romtag_payload(stream_,RSA_APPSPLASH,TDO_KEY_APP,"BannerScreen");
+    sign_romtag_payload(stream_,RSA_APPSPLASH,g_arcade ? TDO_KEY_ARCADE1 : TDO_KEY_APP,"BannerScreen");
   }
 
   static
@@ -1317,7 +1468,7 @@ namespace
 
     TDO::decrypt_boot_code_range(data.data(),post_cheeze_sig_offset);
     md5_calc(data.data(),post_cheeze_sig_offset,digest);
-    tdo_rsa_sign(TDO_KEY_3DO,digest,sig);
+    tdo_rsa_sign(g_arcade ? TDO_KEY_ARCADE2 : TDO_KEY_3DO,digest,sig);
 
     _vprint("  - Signing decrypted boot_code\n"
             "    - MD5 digest: {}\n"
@@ -1339,7 +1490,7 @@ namespace
                                        first_block,
                                        outer_sig_offset);
     md5_calc(data.data(),data.size(),digest);
-    tdo_rsa_sign(TDO_KEY_3DO,digest,sig);
+    tdo_rsa_sign(g_arcade ? TDO_KEY_ARCADE2 : TDO_KEY_3DO,digest,sig);
 
     _vprint("  - Signing encrypted boot_code\n"
             "    - MD5 digest: {}\n"
@@ -1357,8 +1508,8 @@ namespace
   sign_system_payloads(TDO::FileStream &stream_)
   {
     sign_boot_code(stream_);
-    sign_romtag_payload(stream_,RSA_OS,TDO_KEY_3DO,"os_code");
-    sign_romtag_payload(stream_,RSA_MISCCODE,TDO_KEY_3DO,"misc_code");
+    sign_romtag_payload(stream_,RSA_OS,g_arcade ? TDO_KEY_ARCADE2 : TDO_KEY_3DO,"os_code");
+    sign_romtag_payload(stream_,RSA_MISCCODE,g_arcade ? TDO_KEY_ARCADE2 : TDO_KEY_3DO,"misc_code");
   }
 
   static
@@ -1367,6 +1518,16 @@ namespace
   {
     PresentAIFSignatureInspector inspector;
     TDO::FSWalker fsw(stream_,inspector,false);
+
+    fsw.walk();
+  }
+
+  static
+  void
+  resign_aif_files(TDO::FileStream &stream_)
+  {
+    ResignAIFSignatures resigner;
+    TDO::FSWalker fsw(stream_,resigner,false);
 
     fsw.walk();
   }
@@ -1395,11 +1556,12 @@ namespace
                                        romtag->size);
 
     md5_calc(data.data(),data.size(),digest);
-    tdo_rsa_sign(TDO_KEY_APP,digest,signature);
+    tdo_rsa_sign(g_arcade ? TDO_KEY_ARCADE1 : TDO_KEY_APP,digest,signature);
 
-    _vprint("  - Signing DiscLabel + ROMTags + BootCode with APP key\n"
+    _vprint("  - Signing DiscLabel + ROMTags + BootCode with {} key\n"
             "    - MD5 digest: {}\n"
             "    - RSA signature: {}\n",
+            g_arcade ? "ARCADE1" : "APP",
             digest,
             signature);
 
@@ -1608,13 +1770,15 @@ TDO::recreate_layout_special_files(const std::filesystem::path &filepath_,
                                    const bool                   include_banner_romtag_,
                                    const bool                   include_billstuff_romtag_,
                                    const TDO::ROMTagVec        &source_romtags_,
-                                   const bool                   verbose_)
+                                   const bool                   verbose_,
+                                   const bool                   arcade_)
 {
   SpecialFileCapacity capacity;
   TDO::ROMTagVec romtags;
   TDO::FileStream stream;
 
   g_verbose = verbose_;
+  g_arcade = arcade_;
   stream.open(filepath_,std::ios::in|std::ios::out);
   require_iso2048_image(stream);
 
@@ -1644,6 +1808,7 @@ TDO::recreate_layout_special_files(const std::filesystem::path &filepath_,
   if(sign_payloads_)
     {
       sign_system_payloads(stream);
+      resign_aif_files(stream);
       inspect_aif_files(stream);
       sign_appsplash(stream);
 
@@ -1687,11 +1852,13 @@ TDO::sign_disc_image(const std::filesystem::path &filepath_,
                      const bool                   include_banner_romtag_,
                      const bool                   include_billstuff_romtag_,
                      const TDO::ROMTagVec        &source_romtags_,
-                     const bool                   verbose_)
+                     const bool                   verbose_,
+                     const bool                   arcade_)
 {
   TDO::FileStream stream;
 
   g_verbose = verbose_;
+  g_arcade = arcade_;
   stream.open(filepath_,std::ios::in|std::ios::out);
   require_iso2048_image(stream);
 
@@ -1711,6 +1878,7 @@ TDO::sign_disc_image(const std::filesystem::path &filepath_,
                              include_billstuff_romtag_,
                              source_romtags_);
   sign_system_payloads(stream);
+  resign_aif_files(stream);
   inspect_aif_files(stream);
   sign_appsplash(stream);
   generate_and_write_romtags(stream,

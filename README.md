@@ -120,6 +120,7 @@ SUBCOMMANDS:
   rename                      rename disc image as identified
   to-iso                      convert a .bin or similar disc image to .iso
   romtags                     print out image romtags
+  keys-probe                  diagnose which RSA key signs each disc component
   verify                      verify RSA sigs
   sign                        sign 3DO ISO for retail system use
   sign-file                   sign file with 3DO or APP key
@@ -375,6 +376,19 @@ Wolfenstein 3D (USA).iso:
 ```
 
 
+### keys-probe
+
+Diagnose which RSA key signs each component of a disc image. For the OS,
+misc code, boot code (inner and outer), BannerScreen, and the cross-application
+signature it reports the MD5 digest and tests the signature against every known
+key (`3do`, `app`, `arcade1`, `arcade2`), listing whichever reproduce it. This
+is useful for identifying discs whose key layout is not documented, such as the
+American Laser Games arcade titles.
+
+```
+3dt keys-probe game.iso
+```
+
 ### pack
 
 Build a 3DO disc image from a source tree.
@@ -452,6 +466,12 @@ unusual source layouts, `--mark`, `--no-banner-romtag` /
 `--no-rsa-appsplash`, `--billstuff-romtag`, and
 `--verbose` (print the full signing/verification output).
 
+Pass `--arcade` to sign with the American Laser Games arcade BIOS key set
+instead of the retail 3DO/APP keys. This also re-signs, in place, the existing
+64-byte signature slot of every AIF executable that already carries one; files
+without a signature slot are left untouched. The result is a disc that boots on
+the ALG arcade BIOS. Omit `--arcade` to (re)sign for retail playback.
+
 
 ### verify
 
@@ -465,7 +485,8 @@ Output formats are `human`, `csv`, and `json`; add `--quiet` to print only
 per-image verification status. By default `verify` prints only per-image
 status; pass `-v,--verbose` for the full verification trace. Verification
 checks the required component and cross-application RSA signatures. It does
-not interpret historical nonzero block-digest tables.
+not interpret historical nonzero block-digest tables. Pass `--arcade` to
+verify against the ALG arcade BIOS key set instead of the retail keys.
 
 
 ### sign-file
@@ -473,8 +494,8 @@ not interpret historical nonzero block-digest tables.
 Sign, verify, or emit signatures for a file payload.
 Use `--append` to append a new signature trailer, `--replace` to replace the
 existing trailer, `--write` to update the input file, `--signature-output` to
-write signature bytes separately, and `--key-name=app` or `--key-name=3do` to
-choose the signing key.
+write signature bytes separately, and `--key-name` to choose the signing key
+(`app`, `3do`, `arcade1`, or `arcade2`).
 
 ```
 3dt sign-file --verify boot_code

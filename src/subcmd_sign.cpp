@@ -42,6 +42,7 @@ namespace
     verify_opts.filepaths.emplace_back(path_);
     verify_opts.verbose = opts_.verbose;
     verify_opts.internal = true;
+    verify_opts.arcade = opts_.arcade;
     const int code = Subcmd::verify(verify_opts);
     if(code != 0)
       throw Error("verification failed",code);
@@ -71,7 +72,8 @@ namespace
                              opts_.banner_romtag,
                              opts_.billstuff_romtag,
                              {},
-                             opts_.verbose);
+                             opts_.verbose,
+                             opts_.arcade);
 
         verify_signed_image(temp_path,opts_);
 

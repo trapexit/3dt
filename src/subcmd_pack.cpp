@@ -2323,7 +2323,8 @@ namespace Subcmd
                                                options_.banner_romtag,
                                                options_.billstuff_romtag,
                                                manifest.source_romtags,
-                                               options_.verbose);
+                                               options_.verbose,
+                                               options_.arcade);
           }
 
         if(recreate_layout_specials)
@@ -2336,7 +2337,8 @@ namespace Subcmd
                                                options_.banner_romtag,
                                                options_.billstuff_romtag,
                                                manifest.source_romtags,
-                                               options_.verbose);
+                                               options_.verbose,
+                                               options_.arcade);
           }
 
         if(options_.sign && !recreate_layout_specials)
@@ -2347,7 +2349,8 @@ namespace Subcmd
                                  options_.banner_romtag,
                                  options_.billstuff_romtag,
                                  manifest.source_romtags,
-                                 options_.verbose);
+                                 options_.verbose,
+                                 options_.arcade);
           }
 
         if(options_.sign)
@@ -2357,6 +2360,7 @@ namespace Subcmd
             verify_opts.filepaths.emplace_back(temp_output_path);
             verify_opts.verbose = options_.verbose;
             verify_opts.internal = true;
+            verify_opts.arcade = options_.arcade;
 
             if(options_.verbose)
               fmt::print("{}:\n  - Verifying signed image\n",temp_output_path);

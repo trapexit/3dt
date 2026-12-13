@@ -35,6 +35,10 @@ static const char M1_RETAIL_APP_D_STR[] = "18B2207E61A51ACA7B0EF215CA102C105A932
 static const char M1_RETAIL_APP_P_STR[] = "CBBA701095E52D2D96F4153328F7B85D147D273D1033AE034721F1B09A96FED5";
 static const char M1_RETAIL_APP_Q_STR[] = "EC4A6C856F69EA7F910C4327E4586DCFAEC8C6E7AC875A435AD6EDB7476AD02D";
 static const char M1_RETAIL_APP_E_STR[] = "10001";
+static const char M1_ARCADE_KEY1_N_STR[] = "AD287D637758301F0F8870D580D8EA8E9F341DEF627EB2667773C8232065F915102F92DBADDD0A606CF01E0D04A49DA029AC06918800EDFF08C187D2B2E8EBB9";
+static const char M1_ARCADE_KEY1_D_STR[] = "2FA34A0BC9539BB98FDE6B9C715C3BFB8CD51BBF360BC12CEB8410F588FE44EE1053382120C8B9F22A073BE8DC784886B23B6B212E58A590B439B47F7C73D5E1";
+static const char M1_ARCADE_KEY2_N_STR[] = "B87C524A7D0A0739B48DC4713FF3DCBF6CC0015DD4F35859FAB3BDE4C6594DE675C161D7C32DF25F426F8ADC60F07853EAAC8F59BE969B9EB69B51B80764590B";
+static const char M1_ARCADE_KEY2_D_STR[] = "0D8E953D8412C89524FF86000C830F25C2081A119B2486C995F2BF71A061CFA78FCDF8A4D85A7C48485F10A4492D6A714FE5AE453B5330C5D1723C7ECD0B5481";
 
 static const char M1_RETAIL_MSG_PREFIX_STR[] = "1ffffffffffffffffffffffffffffffffffffffffffffffffffffff003020300c06082a864886f70d020505000410";
 
@@ -76,6 +80,30 @@ tdo_keys_m1_retail_app_d(void)
 }
 
 BIGD
+tdo_keys_m1_arcade_key1_n(void)
+{
+  return bigd_from_hex_str(M1_ARCADE_KEY1_N_STR);
+}
+
+BIGD
+tdo_keys_m1_arcade_key1_d(void)
+{
+  return bigd_from_hex_str(M1_ARCADE_KEY1_D_STR);
+}
+
+BIGD
+tdo_keys_m1_arcade_key2_n(void)
+{
+  return bigd_from_hex_str(M1_ARCADE_KEY2_N_STR);
+}
+
+BIGD
+tdo_keys_m1_arcade_key2_d(void)
+{
+  return bigd_from_hex_str(M1_ARCADE_KEY2_D_STR);
+}
+
+BIGD
 tdo_keys_m1_retail_message(md5_digest_t digest_)
 {
   std::string str;
@@ -98,6 +126,10 @@ tdo_keys_n(const char *key_)
     return tdo_keys_m1_retail_3do_n();
   if(std::strcmp(key_,"app") == 0)
     return tdo_keys_m1_retail_app_n();
+  if(std::strcmp(key_,"arcade1") == 0)
+    return tdo_keys_m1_arcade_key1_n();
+  if(std::strcmp(key_,"arcade2") == 0)
+    return tdo_keys_m1_arcade_key2_n();
   throw Error("unknown key: " + std::string(key_));
 }
 
@@ -108,6 +140,10 @@ tdo_keys_d(const char *key_)
     return tdo_keys_m1_retail_3do_d();
   if(std::strcmp(key_,"app") == 0)
     return tdo_keys_m1_retail_app_d();
+  if(std::strcmp(key_,"arcade1") == 0)
+    return tdo_keys_m1_arcade_key1_d();
+  if(std::strcmp(key_,"arcade2") == 0)
+    return tdo_keys_m1_arcade_key2_d();
   throw Error("unknown key: " + std::string(key_));
 }
 
@@ -115,7 +151,8 @@ BIGD
 tdo_keys_m(const char   *key_,
            md5_digest_t  digest_)
 {
-  if((std::strcmp(key_,"3do") != 0) && (std::strcmp(key_,"app") != 0))
+  if((std::strcmp(key_,"3do") != 0) && (std::strcmp(key_,"app") != 0) &&
+     (std::strcmp(key_,"arcade1") != 0) && (std::strcmp(key_,"arcade2") != 0))
     throw Error("unknown key: " + std::string(key_));
   return tdo_keys_m1_retail_message(digest_);
 }

@@ -32,6 +32,8 @@ typedef unsigned char rsa512_sig_t[64];  // 512 bits = 64 bytes
 |------|----------|-------------|
 | `"3do"` | `TDO_KEY_3DO` | 3DO system key |
 | `"app"` | `TDO_KEY_APP` | Application/publisher key |
+| `"arcade1"` | `TDO_KEY_ARCADE1` | American Laser Games arcade key 1 |
+| `"arcade2"` | `TDO_KEY_ARCADE2` | American Laser Games arcade key 2 |
 
 ### RSA Key Components
 
@@ -67,6 +69,42 @@ EEA20229035608841FA41073ABBD5D37500C60B53BFB46605740381B72C9DB71
 18B2207E61A51ACA7B0EF215CA102C105A9329F824130FFD38208CCFC2F0B291
 5B8AD1E7772334381737D232B183C869C34940BC8769C97E18D7B0E78C492991
 ```
+
+### Arcade Keys (American Laser Games)
+
+The ALG arcade BIOS (used in titles such as *Shootout at Old Tucson*) verifies
+discs with its own key pair instead of the retail 3DO/APP keys. The system
+components (OS, misc code, and both boot-code signatures) and the BannerScreen
+are signed with these in place of the retail equivalents. Key 1 signs the
+cross-application signature and the BannerScreen; key 2 signs the system
+components and boot code.
+
+**Key 1 Modulus (n):**
+```
+AD287D637758301F0F8870D580D8EA8E9F341DEF627EB2667773C8232065F915
+102F92DBADDD0A606CF01E0D04A49DA029AC06918800EDFF08C187D2B2E8EBB9
+```
+
+**Key 1 Private Exponent (d):**
+```
+2FA34A0BC9539BB98FDE6B9C715C3BFB8CD51BBF360BC12CEB8410F588FE44EE
+1053382120C8B9F22A073BE8DC784886B23B6B212E58A590B439B47F7C73D5E1
+```
+
+**Key 2 Modulus (n):**
+```
+B87C524A7D0A0739B48DC4713FF3DCBF6CC0015DD4F35859FAB3BDE4C6594DE67
+5C161D7C32DF25F426F8ADC60F07853EAAC8F59BE969B9EB69B51B80764590B
+```
+
+**Key 2 Private Exponent (d):**
+```
+0D8E953D8412C89524FF86000C830F25C2081A119B2486C995F2BF71A061CFA7
+8FCDF8A4D85A7C48485F10A4492D6A714FE5AE453B5330C5D1723C7ECD0B5481
+```
+
+Note: the key 2 private exponent above is recovered from its prime factors; the
+value published on 3dodev.com does not satisfy `d*e ≡ 1 (mod φ(n))`.
 
 ## Message Formatting
 
@@ -168,21 +206,21 @@ output. 3dt emits a disabled application-digest placeholder, described below.
 ### Ordinary Signed AIF Loadables
 
 Portfolio authenticates signed AIF tasks and demand-loaded modules separately
-from the disc envelope. Their preparation belongs to `modbin`; packing or
-repacking a disc does not change the bytes covered by `RSACheck()`.
+from the disc envelope. Their preparation normally belongs to `modbin`.
 
-3dt therefore preserves ordinary filesystem AIFs byte-for-byte. Portfolio
-permits ordinary AIFs without a 3DO header or embedded signature, so 3dt does
-not warn about either condition. During a signing operation it warns only when
-an AIF declares a signature that cannot be used:
+During a signing operation 3dt re-signs, in place, the existing 64-byte
+signature slot of every AIF executable that already carries one, using the key
+set selected for the disc (`--arcade` for the ALG arcade keys, otherwise the
+retail keys). The user-app key is chosen by the AIF's `USERAPP` flag, matching
+`modbin`. AIFs without a signature slot, or with unsupported signature
+metadata, are left byte-for-byte untouched: 3dt never appends a signature,
+grows a file, or changes a directory record's allocation. The arcade BIOS
+verifies AIFs that carry a signature and skips unsigned ones, so in-place
+replacement of existing slots is sufficient for conversion.
 
-- the signature metadata is unsupported
-- the signature is invalid for the key selected by the AIF flags
-- the signature uses a development key that retail systems reject
-
-These warnings do not modify the AIF or fail disc signing. If the AIF will be
-loaded through a path that validates its declared signature, run the source
-AIF through `modbin` to correct it.
+3dt does not warn about unsigned AIFs. When an AIF declares a signature that
+cannot be used under the selected key set it warns that the signature is
+invalid; these warnings do not modify the AIF or fail disc signing.
 
 ## Signature Verification
 
